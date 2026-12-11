@@ -23,8 +23,8 @@
 <h1>County health, linked</h1>
 <p>Drag on any chart to select counties. Selections combine across charts. Click outside a selection box to clear it.</p>
 <div class="controls">
-    <label>Horizontal <select id="xm"></select></label>
-    <label>Vertical <select id="ym"></select></label>
+    <label>Horizontal year span <select id="xm"></select></label>
+    <label>Vertical year span <select id="ym"></select></label>
     <label>State <select id="st"></select></label>
     <button id="reset">Clear selection</button>
 </div>
@@ -49,16 +49,13 @@
 
     function init(raw) {
         // Keep county rows that have a value (county code 0 is a state or US total)
-        const rows = raw.filter(d => +d["County code"] !== 0 && d["Raw value"] !== "");
-        // For each measure and county, keep the most recent year span
-        const latest = d3.rollup(rows,
-            v => v.reduce((a, b) => b["Year span"] > a["Year span"] ? b : a),
-            d => d["Measure name"], d => d.fipscode);
+        const rows = raw.filter(d => d["Measure name"] === "Violent crime rate" && +d["County code"] !== 0 && d["Raw value"] !== "");
+        // One row per county for each year span
+        const latest = d3.rollup(rows, v => v[0], d => d["Year span"], d => d.fipscode);
 
-        const measures = [...latest.keys()].sort();
-        const pick = (name, i) => measures.includes(name) ? name : measures[Math.min(i, measures.length - 1)];
-        for (const [id, def] of [["#xm", pick("Unemployment", 0)], ["#ym", pick("Violent crime rate", 1)]]) {
-            d3.select(id).selectAll("option").data(measures).join("option").text(d => d);
+        const spans = [...latest.keys()].sort();
+        for (const [id, def] of [["#xm", spans[0]], ["#ym", spans[spans.length - 1]]]) {
+            d3.select(id).selectAll("option").data(spans).join("option").text(d => d);
             d3.select(id).property("value", def).on("change", build);
         }
         d3.select("#st").selectAll("option")
@@ -72,9 +69,10 @@
         build();
 
         function build() {
-            const xName = d3.select("#xm").property("value"), yName = d3.select("#ym").property("value");
-            const ys = latest.get(yName);
-            data = Array.from(latest.get(xName), ([id, a]) => {
+            const xSpan = d3.select("#xm").property("value"), ySpan = d3.select("#ym").property("value");
+            const xName = "Violent crime rate, " + xSpan, yName = "Violent crime rate, " + ySpan;
+            const ys = latest.get(ySpan);
+            data = Array.from(latest.get(xSpan), ([id, a]) => {
                 const b = ys.get(id);
                 return b && {id, county: a.County, state: a.State, x: +a["Raw value"], y: +b["Raw value"]};
             }).filter(Boolean);
@@ -83,9 +81,12 @@
 
             // Scatterplot
             const w = 560 - M.left - M.right, h = 480 - M.top - M.bottom;
-            const x = d3.scaleLinear(d3.extent(data, d => d.x), [0, w]).nice();
-            const y = d3.scaleLinear(d3.extent(data, d => d.y), [h, 0]).nice();
+            const shared = d3.extent(data.flatMap(d => [d.x, d.y]));   // same scale on both axes
+            const x = d3.scaleLinear(shared, [0, w]).nice();
+            const y = d3.scaleLinear(shared, [h, 0]).nice();
             const g = frame("#scatter", x, y, h, xName, yName);
+            g.append("line").attr("x1", 0).attr("y1", h).attr("x2", w).attr("y2", 0)
+                .attr("stroke", "#9fb1ad").attr("stroke-dasharray", "4 4");   // no change in rate
             const dots = g.append("g").selectAll("circle").data(data).join("circle")
                 .attr("cx", d => x(d.x)).attr("cy", d => y(d.y)).attr("r", 2.5);
 
@@ -167,4 +168,3 @@
 </script>
 </body>
 </html>
-
