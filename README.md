@@ -17,7 +17,3 @@ Nearest-point hover that does not block brushing.
 Design achievements:
 Histograms keep the full distribution in grey behind the selection, so the two can be compared.
 Unselected points fade instead of disappearing, which preserves context.
-
-
-
-a4-your Gh username-your first name-your lastname
